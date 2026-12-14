@@ -8,6 +8,7 @@
 #include <nvs.h>
 #include <stdio.h>
 
+#include "hardware/lvgl_mem.h"
 #include "hardware/sd_logger.h"
 #include "services/backend_job.h"
 #include "services/breadcrumb.h"
@@ -95,7 +96,18 @@ static void logHeap(const char* when) {
 // only with that and a margin for WiFi and TLS free, and not while the backend
 // worker has a list in flight: the two ran into each other on the device, so a
 // session waits for the worker first, under the overlay.
-#define BLE_MIN_FREE_INTERNAL  (64u * 1024u)
+//
+// The floor sits below LVGL's reserve, never on it: lvMemAlloc() fills the
+// internal heap down to exactly LVGL_MEM_INTERNAL_RESERVE once enough screens
+// have been open, so with both at 64 kB a scan or print started by a coin flip
+// (06.12.2026: 65540 free started, 65532 was refused, issue #114). LVGL cannot
+// take the heap below its reserve, so with this margin only a real low, such
+// as a TLS transfer in flight, still keeps the stack from starting. Worst case
+// left while the stack is up: about 20 kB (24352 measured from 65540).
+#define BLE_BELOW_LVGL_RESERVE_BYTES  (4u * 1024u)
+#define BLE_MIN_FREE_INTERNAL  (LVGL_MEM_INTERNAL_RESERVE - BLE_BELOW_LVGL_RESERVE_BYTES)
+static_assert(BLE_MIN_FREE_INTERNAL < LVGL_MEM_INTERNAL_RESERVE,
+              "the stack's floor must stay below the line LVGL fills the heap to");
 #define BLE_WORKER_WAIT_MS     20000
 #define BLE_WORKER_POLL_MS       100
 
@@ -309,9 +321,11 @@ static size_t chunkFor(uint16_t mtu) {
 // Set from the host task when the awaited notification comes in; read on
 // the loop task. A plain flag, the payload is compared in the callback.
 static volatile bool s_done_seen = false;
+// Whether it came on the second channel (BleDone::also_uuid), for the log.
+static volatile bool s_done_on_also = false;
 static const BleDone* s_done = nullptr;
 
-// Anything else the device says on that characteristic is kept for the log:
+// Anything else the device says on those characteristics is kept for the log:
 // the M-series report more than "done" there (paper, cover), and the codes are
 // not documented, so the log is how they get learned.
 #define BLE_NOTE_KEEP 8
@@ -319,9 +333,10 @@ static volatile uint8_t s_note[BLE_NOTE_KEEP];
 static volatile uint8_t s_note_len = 0;
 static volatile uint16_t s_note_count = 0;
 
-static void onStatusNotify(NimBLERemoteCharacteristic*, uint8_t* data, size_t len, bool) {
+static void onStatusNotify(NimBLERemoteCharacteristic* chr, uint8_t* data, size_t len, bool) {
   const BleDone* d = s_done;
   if (d && len >= d->len && memcmp(data, d->bytes, d->len) == 0) {
+    s_done_on_also = chr && d->also_uuid && chr->getUUID() == NimBLEUUID(d->also_uuid);
     s_done_seen = true;
     return;
   }
@@ -329,6 +344,50 @@ static void onStatusNotify(NimBLERemoteCharacteristic*, uint8_t* data, size_t le
   for (size_t i = 0; i < n; i++) s_note[i] = data[i];
   s_note_len = (uint8_t)n;
   s_note_count++;
+}
+
+static void talkLogServices(NimBLEClient* client);
+
+// Subscribes to one status characteristic of the service. A device without
+// it is logged and left out; the print goes on without that channel.
+static bool subscribeStatus(NimBLERemoteService* service, uint16_t uuid, const char* address) {
+  NimBLERemoteCharacteristic* chr = service->getCharacteristic(NimBLEUUID(uuid));
+  if (chr && chr->canNotify() && chr->subscribe(true, onStatusNotify)) return true;
+  logSDf("BLE: %s: no status notifications on %04x", address, uuid);
+  return false;
+}
+
+// The service by UUID first: NimBLE asks for it with Find By Type Value,
+// one short request. Some printer chips do not answer that request although
+// a full discovery (Read By Group Type) lists the very same service: a
+// Phomemo M110 whose ff00/ff02 a phone saw as writable was turned away here
+// as "not a Phomemo printer" (Discord, 06.12.2026). So a lookup that comes
+// back empty discovers every service once and looks again; the bleTalk path
+// below has always fallen back to the full list.
+static NimBLERemoteCharacteristic* writableIn(NimBLEClient* client, uint16_t service_uuid,
+                                              uint16_t char_uuid,
+                                              NimBLERemoteService** service_out) {
+  const NimBLEUUID service_id(service_uuid);
+  const NimBLEUUID char_id(char_uuid);
+  NimBLERemoteService* service = client->getService(service_id);
+  if (!service) {
+    for (NimBLERemoteService* s : client->getServices(true)) {
+      if (s->getUUID() == service_id) { service = s; break; }
+    }
+    if (service) logSDf("BLE: %04x found only by a full discovery", service_uuid);
+  }
+  NimBLERemoteCharacteristic* chr = nullptr;
+  if (service) {
+    chr = service->getCharacteristic(char_id);
+    if (!chr) {
+      for (NimBLERemoteCharacteristic* c : service->getCharacteristics(true)) {
+        if (c->getUUID() == char_id) { chr = c; break; }
+      }
+      if (chr) logSDf("BLE: %04x found only by a full discovery", char_uuid);
+    }
+  }
+  *service_out = service;
+  return chr;
 }
 
 BleWriteResult bleWriteBlocks(const char* address, uint16_t service_uuid,
@@ -397,25 +456,27 @@ BleWriteResult bleWriteBlocks(const char* address, uint16_t service_uuid,
       break;
     }
     crumbSet("ble services");
-    NimBLERemoteService* service = client->getService(NimBLEUUID(service_uuid));
-    NimBLERemoteCharacteristic* chr = service ? service->getCharacteristic(NimBLEUUID(char_uuid)) : nullptr;
+    NimBLERemoteService* service = nullptr;
+    NimBLERemoteCharacteristic* chr = writableIn(client, service_uuid, char_uuid, &service);
     if (!chr || (!chr->canWrite() && !chr->canWriteNoResponse())) {
-      logSDf("BLE: %s has no writable %04x/%04x", address, service_uuid, char_uuid);
+      // The link and NimBLE's last error too: a printer that drops the link
+      // during discovery looks the same as one without the service.
+      logSDf("BLE: %s has no writable %04x/%04x, connected=%u rc=%d", address, service_uuid,
+             char_uuid, (unsigned)client->isConnected(), client->getLastError());
+      // What the device does offer, as the bleTalk path logs it: what a
+      // tester sends back, and what tells a wrong UUID from a wrong device.
+      talkLogServices(client);
       result = BLE_WRITE_NO_CHARACTERISTIC;
       break;
     }
-    NimBLERemoteCharacteristic* status = nullptr;
+    bool listening = false;
     s_done_seen = false;
+    s_done_on_also = false;
     s_note_len = 0;
     s_note_count = 0;
     s_done = done;
-    if (done && done->notify_uuid) {
-      status = service->getCharacteristic(NimBLEUUID(done->notify_uuid));
-      if (!status || !status->canNotify() || !status->subscribe(true, onStatusNotify)) {
-        logSDf("BLE: %s: no status notifications on %04x", address, done->notify_uuid);
-        status = nullptr;
-      }
-    }
+    if (done && done->notify_uuid) listening = subscribeStatus(service, done->notify_uuid, address);
+    if (done && done->also_uuid && subscribeStatus(service, done->also_uuid, address)) listening = true;
     const size_t chunk = chunkFor(client->getMTU());
     const bool response = !chr->canWriteNoResponse();
     size_t total = 0;
@@ -468,7 +529,8 @@ BleWriteResult bleWriteBlocks(const char* address, uint16_t service_uuid,
         delay(BLE_DONE_POLL_MS);
         if (progress) progress();
       }
-      if (s_done_seen) logSDf("BLE: device done after %u ms", (unsigned)(millis() - wait_from));
+      if (s_done_seen) logSDf("BLE: device done after %u ms on %04x", (unsigned)(millis() - wait_from),
+                              s_done_on_also ? done->also_uuid : done->notify_uuid);
       else logSDf("BLE: no done signal within %u ms", (unsigned)done->wait_ms);
     }
     if (s_note_count) {
@@ -478,7 +540,7 @@ BleWriteResult bleWriteBlocks(const char* address, uint16_t service_uuid,
       logSDf("BLE: %u other status note(s), last: %s", (unsigned)s_note_count, hex);
     }
     if (!ok) result = BLE_WRITE_FAILED;
-    else if (done && status && !s_done_seen) result = BLE_WRITE_SENT_UNCONFIRMED;
+    else if (done && listening && !s_done_seen) result = BLE_WRITE_SENT_UNCONFIRMED;
     else result = BLE_WRITE_OK;
   } while (false);
 
