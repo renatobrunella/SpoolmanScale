@@ -19,10 +19,24 @@ enum TagFormat : uint8_t {
   // TigerTag: raw pages 4 to 0x27 of an NTAG with 144 bytes or more, read by
   // the TigerTag apps, scales and the printers that speak it.
   TAG_FMT_TIGERTAG = 5,
+  // sdfp fork: the spool's page on 3dfilamentprofiles.com as an NDEF URI record,
+  // https://spooldb.com/s/<sdfp_short_code> - what a phone opens, and what the
+  // scale reads back to link the tag by itself (services/spool_url.h).
+  TAG_FMT_URL = 6,
+  // The same URI record first, then the OpenSpool record, in one NDEF message:
+  // the phone link and what the filament managers read, on one NTAG215.
+  TAG_FMT_URL_OPENSPOOL = 7,
 };
 
-// True for the formats that go on the tag as an NDEF JSON record.
-#define TAG_FMT_IS_NDEF(f)  ((f) == TAG_FMT_OPENSPOOL || (f) == TAG_FMT_FILAMAN)
+// True for the formats that carry the NDEF JSON record. The size floor below
+// applies to exactly these: a URI record alone fits even an NTAG213.
+#define TAG_FMT_IS_NDEF(f)  ((f) == TAG_FMT_OPENSPOOL || (f) == TAG_FMT_FILAMAN || \
+                             (f) == TAG_FMT_URL_OPENSPOOL)
+// True for the formats that carry the spool URL.
+#define TAG_FMT_HAS_URL(f)  ((f) == TAG_FMT_URL || (f) == TAG_FMT_URL_OPENSPOOL)
+// Every format the link flow may write; a persisted value outside it is reset.
+#define TAG_FMT_WRITABLE(f) ((f) == TAG_FMT_ACE || (f) == TAG_FMT_TIGERTAG || \
+                             TAG_FMT_IS_NDEF(f) || TAG_FMT_HAS_URL(f))
 
 // What a tag has to hold before an NDEF record is worth attempting. The record
 // is around 150 to 190 bytes depending on how long the brand and material
@@ -275,6 +289,8 @@ struct TagInfo {
   uint8_t  r3, g3, b3;
   char     message[29];
   int      spool_id;      // 0 if none
+  // sdfp fork: the short code of a spooldb.com spool URL on the tag, "" if none.
+  char     spool_code[24];
   char     proto[17];     // e.g. "openspool"
   char     version[12];   // e.g. "1.0"
   // For the tag view only, where a format has them; 0 or empty when not.
@@ -311,6 +327,14 @@ void tagReadInfoNow();
 // that show it, but every caller of this means a record the scale wrote or
 // can write, and the FilaMan scan answers a Bambu tag from g_tag instead.
 bool tagCachedHasRecord();
+
+// sdfp fork: the format a write from the scale uses for the tag on the reader.
+// The configured one, except that a tag carrying a spool URL keeps it: OpenSpool
+// or FilaMan selected becomes "Spool URL + OpenSpool" there, so a write adds the
+// record instead of replacing the URL with it. (Whether that fits is the
+// caller's size check, as for any NDEF format - on an NTAG213 nothing is
+// written and the URL stays.) ACE and the URL formats are left as chosen.
+TagFormat tagWriteFormatFor(uint8_t configured);
 
 // Whether the record on the tag disagrees with the spool it is bound to.
 // want receives what that spool would put on a tag right now, so the caller can

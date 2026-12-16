@@ -17,6 +17,7 @@
 #include "openprinttag/opt_scan.h"
 #include "openprinttag/opt_tag.h"
 #include "services/location_state.h"
+#include "services/spool_url.h"
 #include "services/tag_write.h"
 #include "ui/main_screen.h"
 #include "ui/main_screen_helpers.h"
@@ -121,6 +122,9 @@ void tagscan::tagScanNtag(uint8_t *uid) {
       querySpoolman(uid_str, LOOKUP_FROM_NTAG);
       strncpy(spoolman_queried_uid, uid_str, sizeof(spoolman_queried_uid)-1);
       spoolman_queried_uid[sizeof(spoolman_queried_uid)-1] = '\0';
+      // sdfp fork: an unknown tag whose spool URL names a spool links
+      // itself (services/spool_url.h).
+      spoolUrlAfterLookup();
       // A verdict that waits for the inventory is followed up by
       // lookupScanTick() once it is in.
       if (!lookupPending()) lookupFollowUp(LOOKUP_FROM_NTAG, uid_str);

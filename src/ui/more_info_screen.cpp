@@ -14,6 +14,8 @@
 #include "bambu/bambu_tag.h"
 #include "hardware/sd_logger.h"
 #include "services/list_limits.h"
+#include "services/label_fetch.h"
+#include "ui/label_buttons.h"
 #include "services/location_state.h"
 #include "services/spoolman_actions.h"
 #include "services/tag_uid.h"
@@ -843,7 +845,11 @@ void buildMoreInfoScreen() {
   // itself runs from the loop; it starts the BLE stack and blocks for seconds.
   const bool bt_print = bleEnabled() && labelPrinterConfigured(labelPrinterLoadConfig());
   const bool pc_print = !bt_print && backendIsFilaMan();
-  if ((bt_print || pc_print) && sm_found && sm_id > 0) {
+  if (bt_print && sm_found && sm_id > 0 && labelServiceConfigured()) {
+    // sdfp fork: a spool and a filament label from the label service
+    // (ui/label_buttons.cpp), printed straight away.
+    addLabelPrintButtons(hdr, lbl_title);
+  } else if ((bt_print || pc_print) && sm_found && sm_id > 0) {
     lv_obj_t *btn_print = lv_btn_create(hdr);
     lv_obj_set_size(btn_print, 116, 34);
     lv_obj_set_pos(btn_print, 282, 9);

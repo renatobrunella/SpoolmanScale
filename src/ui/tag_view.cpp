@@ -524,8 +524,9 @@ static void buildButtons(lv_obj_t* box, const Shown& s) {
 
   // The same floor the question after a link keeps: an NDEF record does not
   // fit an NTAG213, and offering it there only ends in "needs 176 bytes".
-  // A CFS record fits every MIFARE Classic 1K.
-  const bool fits = cfs || tagFormatFitsBytes(g_tagwrite_fmt, s.bytes);
+  // A CFS record fits every MIFARE Classic 1K. sdfp fork: measured for the
+  // format this tag gets - a spool URL on it is kept (tagWriteFormatFor).
+  const bool fits = cfs || tagFormatFitsBytes(tagWriteFormatFor(g_tagwrite_fmt), s.bytes);
   char write[40];
   if (!s.found)  copyT(write, sizeof(write), STR_TV_NOSPOOL);
   else if (!fits) copyT(write, sizeof(write), STR_TV_TOOSMALL);

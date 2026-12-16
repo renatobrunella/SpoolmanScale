@@ -161,8 +161,19 @@ void loadPrefs() {
   // cannot write. TAG_FMT_ERASE is deliberately not offered here - erasing is
   // an answer to an unlink, not to a link.
   g_tagwrite_fmt   = prefsGetUChar("tagwrite_fmt", TAG_FMT_OPENSPOOL);
-  if (g_tagwrite_fmt != TAG_FMT_ACE && g_tagwrite_fmt != TAG_FMT_TIGERTAG &&
-      !TAG_FMT_IS_NDEF(g_tagwrite_fmt))
+  // sdfp fork: the sdfp builds before 0.9.3 stored Spool URL as 4 and Spool URL
+  // + OpenSpool as 5, numbers upstream has since given to Creality and TigerTag.
+  // Moved once to their new numbers, the first time this build boots. Creality
+  // is never a setting, so a 4 can only be ours; a 5 is taken to be ours too,
+  // since this build is only flashed over an sdfp build.
+  if (!prefsGetBool("sdfp_fmt_v2", false)) {
+    if (g_tagwrite_fmt == 4 || g_tagwrite_fmt == 5) {
+      g_tagwrite_fmt = (g_tagwrite_fmt == 4) ? TAG_FMT_URL : TAG_FMT_URL_OPENSPOOL;
+      prefsPutUChar("tagwrite_fmt", g_tagwrite_fmt);
+    }
+    prefsPutBool("sdfp_fmt_v2", true);
+  }
+  if (!TAG_FMT_WRITABLE(g_tagwrite_fmt))
     g_tagwrite_fmt = TAG_FMT_OPENSPOOL;
   gh_prerelease = prefsGetBool("gh_prerelease", false);
   g_upd_autocheck = prefsGetBool("upd_check", true);

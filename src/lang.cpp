@@ -1862,9 +1862,15 @@ const char* const STRINGS[][3] = {
     "material, colour, nozzle and bed temperature, diameter, length and "
     "weight. The ACE reads those itself. Fits an NTAG213.",
     "Le format décide qui pourra lire le tag.\n\nOpenSpool est un enregistrement NDEF contenant le matériau, la couleur, la marque, les températures et l'ID de la bobine ; FilaMan et les lecteurs OpenSpool savent le lire. Demande un NTAG215 ou un NTAG216.\n\nFilaMan est le même enregistrement, sous le nom de protocole qu'attend une installation FilaMan.\n\nTigerTag écrit des pages brutes selon la spécification ouverte TigerTag : matériau, marque, couleur, températures, poids et reste. Les applications TigerTag le lisent, ainsi que les imprimantes qui connaissent TigerTag. Tient sur un NTAG213.\n\nAnycubic ACE n'écrit aucun enregistrement, mais des pages brutes contenant la référence article, la marque, le matériau, la couleur, les températures de buse et de plateau, le diamètre, la longueur et le poids. L'ACE les lit directement. Tient sur un NTAG213." },  // STR_TW_OPT_FMT_INFO
-  { "OpenSpool",    "OpenSpool",    "OpenSpool" },  // STR_TW_FMT_OPENSPOOL
-  { "FilaMan",      "FilaMan",      "FilaMan" },  // STR_TW_FMT_FILAMAN
-  { "Anycubic ACE", "Anycubic ACE", "Anycubic ACE" },  // STR_TW_FMT_ACE
+  { "OpenSpool",              "OpenSpool",             "OpenSpool" },  // STR_TW_FMT_OPENSPOOL
+  { "FilaMan",                "FilaMan",               "FilaMan" },  // STR_TW_FMT_FILAMAN
+  { "Anycubic ACE",           "Anycubic ACE",          "Anycubic ACE" },  // STR_TW_FMT_ACE
+  { "Spulen-URL + OpenSpool", "Spool URL + OpenSpool", "URL bobine + OpenSpool" },  // STR_TW_FMT_URL_OS
+  { "Spulen-URL",             "Spool URL",             "URL bobine" },  // STR_TW_FMT_URL
+  { "OpenSpool ergänzen?",    "Add OpenSpool?",        "Ajouter OpenSpool ?" },  // STR_TW_URLREC_TITLE
+  { "Dieser Tag trägt nur die URL der Spule. Geschrieben wird %s: die URL bleibt, die OpenSpool-Daten kommen dazu.",
+    "This tag carries only the spool's URL. Writes %s: the URL stays, the OpenSpool record is added.",
+    "Ce tag ne porte que l'URL de la bobine. Écrit %s : l'URL reste, les données OpenSpool s'ajoutent." },  // STR_TW_URLREC_HINT
   { "Gilt für das, was die Waage nach dem Verknüpfen selbst tut. "
     "Beim Schreiben auf der Tag-Seite ist dieses Format voreingestellt.",
     "Applies to what the scale does on its own after a link. Writing on the "
@@ -2648,6 +2654,14 @@ const char* const STRINGS[][3] = {
   { "Etikett drucken",                 "Print label",                "Imprimer" },  // STR_PRN_LABEL_PRINT
   { "Keine bekannte Spule aufgelegt.", "No known spool on the pad.",
     "Aucune bobine connue posée." },  // STR_PRN_ERR_NO_SPOOL
+  { "Etikett Spule",                   "Spool label",                "Étiq. bobine" },  // STR_PRN_LABEL_SPOOL
+  { "Etikett Filament",                "Filament label",             "Étiq. filament" },  // STR_PRN_LABEL_FILAMENT
+  { "Etikettendienst",                 "Label service",              "Service d'étiquettes" },  // STR_W_P_SVC_TITLE
+  { "Adresse",                         "Address",                    "Adresse" },  // STR_W_P_SVC_ADDR
+  { "Der Dienst, der die Etiketten rendert, z. B. http://192.168.1.20:8710 (sdfp). Gesetzt: Mehr Info bietet ein Spulen- und ein Filament-Etikett. Leer: das eigene Etikett der Waage.",
+    "The service that renders the labels, e.g. http://192.168.1.20:8710 (sdfp). Set: More info offers a spool label and a filament label. Empty: the scale's own label.",
+    "Le service qui génère les étiquettes, p. ex. http://192.168.1.20:8710 (sdfp). Renseigné : Plus d'infos propose une étiquette bobine et une étiquette filament. Vide : l'étiquette de la balance." },  // STR_W_P_SVC_HINT
+  { "Muss mit http:// beginnen.", "Must start with http://.", "Doit commencer par http://." },  // STR_W_P_SVC_BAD
   // The captions on a printed label, short: the lines are 16 px on a 40 mm roll
   { "Farbe", "Colour", "Couleur" },  // STR_LBL_L_COLOR
   { "Etikett wird erstellt...",
@@ -4768,6 +4782,12 @@ const char* const STRINGS[][3] = {
     "Applis et imprimantes TigerTag, dès NTAG213" },  // STR_TWF_TIGERTAG_SUB
   { "Anycubic ACE Pro, ab NTAG213", "Anycubic ACE Pro, NTAG213 and up",
     "Anycubic ACE Pro, dès NTAG213" },  // STR_TWF_ACE_SUB
+  { "Link fürs Handy plus OpenSpool, ab NTAG215",
+    "Phone link plus OpenSpool, NTAG215 and up",
+    "Lien mobile et OpenSpool, dès NTAG215" },  // STR_TWF_URL_OS_SUB
+  { "Link zur Spulenseite fürs Handy, ab NTAG213",
+    "Link to the spool page for phones, NTAG213 and up",
+    "Lien vers la page bobine, dès NTAG213" },  // STR_TWF_URL_SUB
   { "Gilt auch beim Schreiben in der Tag-Ansicht. Die Tag-Seite im Browser startet damit.",
     "Also used when writing from the tag view. The tag page in the browser starts from it.",
     "Vaut aussi dans la vue du tag. La page Tags du navigateur part de ce format." },  // STR_TWF_FOOTER

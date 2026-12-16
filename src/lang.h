@@ -865,6 +865,10 @@ enum StringID {
   STR_TW_FMT_OPENSPOOL,
   STR_TW_FMT_FILAMAN,
   STR_TW_FMT_ACE,
+  STR_TW_FMT_URL_OS,          // sdfp fork: spool URL, then the OpenSpool record
+  STR_TW_FMT_URL,             // sdfp fork: the spool URL alone
+  STR_TW_URLREC_TITLE,        // sdfp fork: add the OpenSpool record to a URL-only tag
+  STR_TW_URLREC_HINT,         // %s = the format written
   STR_W_TAGOPT_NOTE,
   STR_W_LOG_DOWNLOAD,
   // Same in both languages: it labels a 68px button and "Kalibrierung
@@ -1233,6 +1237,12 @@ enum StringID {
   STR_W_P_QUEUED,             // a route's answer when the scale took the job
   STR_PRN_LABEL_PRINT,        // the button in the More info header
   STR_PRN_ERR_NO_SPOOL,       // pressed with nothing the backend knows on the pad
+  STR_PRN_LABEL_SPOOL,        // sdfp fork: label service; More info header, 130 px button
+  STR_PRN_LABEL_FILAMENT,     // the second one
+  STR_W_P_SVC_TITLE,          // the web card
+  STR_W_P_SVC_ADDR,
+  STR_W_P_SVC_HINT,
+  STR_W_P_SVC_BAD,            // not an http:// address
   // The captions on a printed label, short: the lines are 16 px on a 40 mm roll
   STR_LBL_L_COLOR,
 
@@ -2193,6 +2203,8 @@ enum StringID {
   STR_TWF_FILAMAN_SUB,
   STR_TWF_TIGERTAG_SUB,
   STR_TWF_ACE_SUB,
+  STR_TWF_URL_OS_SUB,         // sdfp fork
+  STR_TWF_URL_SUB,            // sdfp fork
   STR_TWF_FOOTER,             // format picker note
   STR_TTW_ROW,                // value row: remaining weight onto a TigerTag
   STR_TTW_OFF_SUB,            // its picker lines

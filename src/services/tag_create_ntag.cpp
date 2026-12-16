@@ -59,5 +59,8 @@ bool tagOnReaderHoldsForeign() {
   const TagInfo* ti = tagCachedInfo();
   if (!ti || !ti->fmt[0]) return true;
   if (strcmp(ti->fmt, "blank") == 0) return false;
+  // sdfp fork: a tag carrying only a spool URL is not lost to a write - the
+  // write keeps the URL and adds the record (tagWriteFormatFor).
+  if (ti->spool_code[0] && strcmp(ti->fmt, "Spool URL") == 0) return false;
   return !tagRecordIsOwn(recordOf(ti));
 }

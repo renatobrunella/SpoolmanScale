@@ -88,6 +88,14 @@ void spoolFlowExpectRemoteLink();
 // The second tag question alone, for a link the scale's own web page made
 // together with a write - the tag is already written, so only that follows.
 void spoolFlowAskSecondTag(int spool_id);
+// sdfp fork: the tag write a link is followed by (ask or write, as the tag write
+// mode says), for a link the scale made by itself; and whether one is waiting.
+void spoolFlowTagWriteAfterLink(int spool_id);
+bool spoolFlowTagWriteWaiting();
+// sdfp fork: the tag write a link is followed by (ask or write, as the tag write
+// mode says), for a link the scale made by itself; and whether one is waiting.
+void spoolFlowTagWriteAfterLink(int spool_id);
+bool spoolFlowTagWriteWaiting();
 // The "move the tag off spool N?" question, for uiModalWaiting().
 bool isSpoolFlowTagMoveOpen();
 void showVendorList();

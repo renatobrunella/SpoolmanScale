@@ -301,6 +301,15 @@ unsigned long link_tag_first_seen_ms = 0;       // time of first detection
 // Not static: the tag lookup hands it to the list cache together with the
 // inventory it has just scanned, so that there stays one version of this rule.
 bool spoolHasAnyTag(JsonObjectConst spool) {
+  // Spoolman's own tag relation (0.27) binds a spool just as well, and is
+  // where this firmware links once tagFieldAutoSelect() has moved a scale
+  // onto it. Asking only the extra fields offered every spool bound there as
+  // free in the link list (sdfp fork fix).
+  for (JsonObjectConst t : spool["tags"].as<JsonArrayConst>()) {
+    const char* uid = t["uid"] | "";
+    if (uid[0]) return true;
+  }
+
   JsonObjectConst extra = spool["extra"];
   if (extra.isNull()) return false;
 
@@ -601,6 +610,8 @@ LinkFetch fetchAllSpoolsForLink(bool is_bambu, const char* material_filter, bool
   // flow has to see that whichever one the user has selected right now.
   for (uint8_t f = 0; f < TAG_FIELD_EXTRA_COUNT; f++)
     fL["extra"][tagFieldSpec(f).key] = true;
+  // And Spoolman's own tag relation, which spoolHasAnyTag() asks as well (sdfp fork).
+  fL["tags"][0]["uid"] = true;
   fL["filament"]["id"] = true;
   fL["filament"]["name"] = true;
   fL["filament"]["material"] = true;
@@ -1357,6 +1368,26 @@ static bool linkedCrealityTag() {
   return memcmp(g_tag.uid, uid, 4) == 0;
 }
 
+// The tag write after a link, on its own so a link the scale made by itself -
+// a tag that named its spool by URL (services/spool_url.h) - gets the same
+// question or write as one picked from the list (sdfp fork). The format is the
+// one for this tag: a spool URL on it is kept, see tagWriteFormatFor().
+void spoolFlowTagWriteAfterLink(int spool_id) {
+  if (g_tagwrite_mode == TAGWRITE_OFF || spool_id <= 0 || !tagIsWritableNtag() ||
+      tagOnReaderIsMakersTiger()) return;
+  const TagFormat fmt = tagWriteFormatFor(g_tagwrite_fmt);
+  const uint16_t have = tagCachedBytes();
+  if (tagFormatFitsBytes(fmt, have)) {
+    tagwrite_after_link_id  = spool_id;
+    tagwrite_after_link_fmt = fmt;
+    tagwrite_after_link_check = false;
+  }
+  else logSDf("Tag write: not asking, %u bytes on the tag is too small for %s",
+              (unsigned)have, tagFormatLabel(fmt));
+}
+
+bool spoolFlowTagWriteWaiting() { return tagwrite_after_link_id > 0; }
+
 static void armLinkFollowUps(int spool_id, bool is_bambu) {
   // The spool is known and an NTAG is lying on the reader, so its data could go
   // onto the tag as well. Four things have to hold before that is worth
@@ -1376,15 +1407,7 @@ static void armLinkFollowUps(int spool_id, bool is_bambu) {
   //    would cost its signature (tag_tiger.h).
   if (g_tagwrite_mode != TAGWRITE_OFF && !is_bambu && tagIsWritableNtag() &&
       !tagOnReaderIsMakersTiger()) {
-    const uint16_t have = tagCachedBytes();
-    const bool fits = tagFormatFitsBytes(g_tagwrite_fmt, have);
-    if (fits) {
-      tagwrite_after_link_id  = spool_id;
-      tagwrite_after_link_fmt = g_tagwrite_fmt;
-      tagwrite_after_link_check = false;
-    }
-    else logSDf("Tag write: not asking, %u bytes on the tag is too small for %s",
-                (unsigned)have, tagFormatLabel(g_tagwrite_fmt));
+    spoolFlowTagWriteAfterLink(spool_id);   // sdfp fork: shared with the URL auto-link
   } else if (g_creality_tags && !is_bambu && blankMifareCandidate()) {
     // A 4 byte MIFARE tag that is neither Creality nor Bambu, linked while
     // Creality tags are on: most likely a blank sticker on a third party
@@ -1536,7 +1559,9 @@ bool doLinkPatchUid(int spool_id, bool is_bambu, const char* link_uuid) {
   // Not for Spoolman's own tag relation: spoolHasAnyTag() does not see it, so
   // a downloaded list keeps offering such a spool, and the cache has to say
   // what a download would say - no more and no less.
-  if (!tagFieldSelected().is_native) spoolCacheSetBound(spool_id, true);
+  // sdfp fork fix: through Spoolman's own tag relation as well, now that
+  // spoolHasAnyTag() sees it - the cache says what a download would say.
+  spoolCacheSetBound(spool_id, true);
 
   // And the uid index learns the tag it has just watched being bound. The
   // searches find it from now on, but the index must not be what calls it

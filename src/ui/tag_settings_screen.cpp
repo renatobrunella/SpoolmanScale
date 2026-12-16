@@ -26,9 +26,13 @@
 // for its own apps and printers; ACE, which only ever talks to the printer;
 // FilaMan last, OpenSpool under FilaMan's name. The web page lists them
 // in the same order (page_tags_opts.cpp, page_tags.cpp).
-static const uint8_t FMT_ORDER[] = { TAG_FMT_OPENSPOOL, TAG_FMT_TIGERTAG, TAG_FMT_ACE, TAG_FMT_FILAMAN };
-static const StringID FMT_NAME[] = { STR_TW_FMT_OPENSPOOL, STR_TW_FMT_TIGERTAG, STR_TW_FMT_ACE, STR_TW_FMT_FILAMAN };
-static const StringID FMT_SUB[]  = { STR_TWF_OPENSPOOL_SUB, STR_TWF_TIGERTAG_SUB, STR_TWF_ACE_SUB, STR_TWF_FILAMAN_SUB };
+// sdfp fork: the spool URL formats right after OpenSpool (services/spool_url.h).
+static const uint8_t FMT_ORDER[] = { TAG_FMT_OPENSPOOL, TAG_FMT_URL_OPENSPOOL, TAG_FMT_URL,
+                                     TAG_FMT_TIGERTAG, TAG_FMT_ACE, TAG_FMT_FILAMAN };
+static const StringID FMT_NAME[] = { STR_TW_FMT_OPENSPOOL, STR_TW_FMT_URL_OS, STR_TW_FMT_URL,
+                                     STR_TW_FMT_TIGERTAG, STR_TW_FMT_ACE, STR_TW_FMT_FILAMAN };
+static const StringID FMT_SUB[]  = { STR_TWF_OPENSPOOL_SUB, STR_TWF_URL_OS_SUB, STR_TWF_URL_SUB,
+                                     STR_TWF_TIGERTAG_SUB, STR_TWF_ACE_SUB, STR_TWF_FILAMAN_SUB };
 static constexpr uint8_t FMT_COUNT = sizeof(FMT_ORDER);
 static_assert(sizeof(FMT_NAME) / sizeof(FMT_NAME[0]) == FMT_COUNT &&
               sizeof(FMT_SUB) / sizeof(FMT_SUB[0]) == FMT_COUNT, "one name and line per format");

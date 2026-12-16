@@ -19,6 +19,7 @@
 #include "app/deferred_actions.h"
 #include "hardware/sd_logger.h"
 #include "services/ble_service.h"
+#include "services/label_fetch.h"
 #include "services/fair_card.h"
 #include "services/label_capacity.h"
 #include "services/label_printer.h"
@@ -160,7 +161,9 @@ static String stateJson() {
   j += String((unsigned)labelPrinterContentWidth(c.model, c.media_width_mm));
   j += F(",\"dpi\":");
   j += String((unsigned)labelPrinterProfile(c.model).dpi);
-  j += F("},\"lastTest\":");
+  j += F("},\"labelsvc\":\"");   // sdfp fork
+  j += jsonText(labelServiceUrl());
+  j += F("\",\"lastTest\":");
   const int last = printerLastTestResult();
   if (last < 0) j += F("null");
   else { j += '"'; j += jsonText(T(last)); j += '"'; }
@@ -311,6 +314,20 @@ static void testRow(String& h) {
          "<div class='row' id='ltr'><span class='k'>");
   h += T(STR_W_P_LAST_TEST);
   h += F("</span><span class='v' id='lt'></span></div>");
+}
+
+// ---- sdfp fork: the label service (services/label_fetch.h) ---------------
+static void labelServiceCard(String& h) {
+  h += F("<div class='card wide'><h2>");
+  h += T(STR_W_P_SVC_TITLE);
+  h += F("</h2><div class='field'><label>");
+  h += T(STR_W_P_SVC_ADDR);
+  h += F("</label><div class='inrow'><input id='su' type='url' style='flex:1' "
+         "placeholder='http://192.168.1.20:8710' autocomplete='off'><button id='sb'>");
+  h += T(STR_W_SAVE);
+  h += F("</button></div><span class='hint'>");
+  h += T(STR_W_P_SVC_HINT);
+  h += F("</span><span class='msg' id='su-s'></span></div></div>");
 }
 
 // ---- where the label runs under the head ---------------------------------
@@ -522,6 +539,7 @@ static void scriptPaint(String& h) {
          "$('pmr').style.display=d.printer.thermal?'none':'';}"
          "function paint(d){"
          "bar(d);cards(d);tile(d);"
+         "if(document.activeElement!==$('su'))$('su').value=d.labelsvc||'';"
          "$('pc').style.display=d.printer.configured?'':'none';"
          "document.querySelectorAll('.pr-rec').forEach(function(e){"
          "e.style.display=+e.dataset.v===d.printer.rec?'':'none';});"
@@ -627,6 +645,8 @@ static void scriptHandlers(String& h) {
          "$('xo').addEventListener('change',function(){setOff(dots(+$('xo').value||0));});"
          "$('cb').addEventListener('click',function(){"
          "postFlash('/api/printer/calib','','cb-s',4000).then(function(){setTimeout(load,12000);});});"
+         "$('sb').addEventListener('click',function(){"
+         "postFlash('/api/printer/labelsvc',$('su').value.trim(),'su-s',4000).then(load);});"
          "$('fb').addEventListener('click',function(){"
          "postFlash('/api/printer/forget','','pd-s',4000).then(load);});"
          // The restart route sits behind the maintenance gate; a shut one
@@ -667,6 +687,7 @@ static String body() {
   pickers(h, c);
   testRow(h);
   h += F("</div>");
+  labelServiceCard(h);   // sdfp fork
   calibrationCard(h, c);
   h += F("</div>");
   pageScript(h);
@@ -844,6 +865,16 @@ static void routes(WebServer &srv) {
     const bool ok = fairCardSetEnabled(srv.arg("plain").toInt() != 0);
     srv.send(ok ? 200 : 500, "application/json",
              !ok ? "{\"ok\":false}" : fairCardEnabled() ? "{\"on\":true}" : "{\"on\":false}");
+  });
+
+  // sdfp fork: where labels come from (services/label_fetch.h). "" clears it.
+  srv.on("/api/printer/labelsvc", HTTP_POST, [&srv]() {
+    if (!webRequire(srv, GATE_CONFIG, T(STR_W_NAV_PRINTER))) return;
+    if (!labelServiceSetUrl(srv.arg("plain").c_str())) {
+      srv.send(400, "text/plain", T(STR_W_P_SVC_BAD));
+      return;
+    }
+    srv.send(200, "application/json", "{\"ok\":true}");
   });
 
   srv.on("/api/printer/forget", HTTP_POST, [&srv]() {

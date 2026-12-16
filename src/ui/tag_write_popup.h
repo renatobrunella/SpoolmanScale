@@ -58,6 +58,10 @@ void askTagEraseFromView();
 // write it again when the two disagree. Loop task only - it fetches the spool.
 // Does nothing unless g_tagmismatch_ask is on.
 void tagMismatchTick();
+// sdfp fork: offers the OpenSpool record for a known spool's URL-only tag.
+void tagUrlRecordTick();
+// sdfp fork: offers the OpenSpool record for a known spool's URL-only tag.
+void tagUrlRecordTick();
 
 bool isTagWritePopupOpen();
 

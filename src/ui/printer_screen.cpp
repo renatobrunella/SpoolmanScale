@@ -11,6 +11,7 @@
 #include "hardware/sd_logger.h"
 #include "lang.h"
 #include "services/ble_service.h"
+#include "services/label_fetch.h"
 #include "services/label_layout.h"
 #include "services/label_printer.h"
 #include "services/label_qr_fix.h"
@@ -85,11 +86,13 @@ static void noQrNote(const LabelPrinterConfig& c, const SpoolLabelData& spool, L
 
 // A spool's label under the print card. The card comes first, so the wait
 // for the dates or the server has something on screen. own_layout: the
-// scale's template even where a FilaMan preset is chosen.
+// scale's template even where a FilaMan preset is chosen. sdfp fork:
+// service asks the label service first (services/label_fetch.h) and falls
+// back to the scale's own label when it gives none.
 static void printSpoolLabel(SpoolLabelData spool, bool own_layout = false,
-                            LabelKind kind = LABEL_KIND_SPOOL) {
+                            LabelKind kind = LABEL_KIND_SPOOL, bool service = false) {
   const LabelPrinterConfig c = labelPrinterLoadConfig();
-  const bool server = !own_layout && kind == LABEL_KIND_SPOOL && labelServerInUse();
+  bool server = !own_layout && kind == LABEL_KIND_SPOOL && labelServerInUse();
   LabelPrintResult result = LP_NO_PRINTER;
   bool qr_left_off = false;
   if (labelPrinterConfigured(c)) {
@@ -97,7 +100,14 @@ static void printSpoolLabel(SpoolLabelData spool, bool own_layout = false,
     else {
       printCardShow();
       LabelRaster raster{};
-      result = spoolRaster(c, spool, server, kind, &raster);
+      bool fetched = false;
+      if (service) {
+        fetched = labelFetchRaster(c, spool.id, kind == LABEL_KIND_FILAMENT, &raster);
+        if (!fetched) logSD("Printer: no label from the service - printing the scale's own");
+      }
+      if (fetched) server = false;
+      else service = false;
+      result = fetched ? LP_OK : spoolRaster(c, spool, server, kind, &raster);
       if (result == LP_OK) result = labelPrinterPrint(c, raster, printCardTick);
       qr_left_off = raster.qr_left_off;
       labelRasterFree(&raster);
@@ -108,7 +118,7 @@ static void printSpoolLabel(SpoolLabelData spool, bool own_layout = false,
   if (qr_left_off && result == LP_OK) noQrNote(c, spool, kind, no_qr, sizeof(no_qr));
   logSDf("Printer: spool #%d %s label (%s) result=%d", spool.id,
          kind == LABEL_KIND_FILAMENT ? "filament" : "spool",
-         server ? "FilaMan preset" : "own layout", (int)result);
+         server ? "FilaMan preset" : service ? "label service" : "own layout", (int)result);
   s_last_label = labelPrintResultString(result);
   // Never switched over unasked: the card offers the scale's own layout.
   if (result == LP_SERVER_LABEL) {
@@ -126,7 +136,8 @@ void printerPrintPadLabel(LabelKind kind) {
     showInfoPopup(STR_PRN_TITLE, STR_PRN_ERR_NO_SPOOL, INFO_WARN);
     return;
   }
-  printSpoolLabel(spool, false, kind);
+  // sdfp fork: the More info buttons print the label service's label.
+  printSpoolLabel(spool, false, kind, labelServiceConfigured());
 }
 
 // The label of the last spool scanned, on the pad or not: the print sheet
@@ -416,9 +427,12 @@ void handlePrinterDeferredActions() {
     print_fair_card_pending = false;
     printFixedLabel(labelRenderFairCard, "fair card");
   }
-  if (print_spool_label_pending) {
+  if (print_spool_label_pending || print_filament_label_pending) {
+    // sdfp fork: the filament label button of a label service.
+    const bool filament = print_filament_label_pending;
     print_spool_label_pending = false;
-    printerPrintPadLabel(LABEL_KIND_SPOOL);
+    print_filament_label_pending = false;
+    printerPrintPadLabel(filament ? LABEL_KIND_FILAMENT : LABEL_KIND_SPOOL);
   }
   // The label editor's print: the last spool scanned, on the pad or not,
   // its own label or its filament's.

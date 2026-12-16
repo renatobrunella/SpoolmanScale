@@ -205,6 +205,8 @@ const char* tagFormatLabel(uint8_t fmt) {
     case TAG_FMT_ERASE:     return "erase";
     case TAG_FMT_CREALITY:  return "Creality CFS";
     case TAG_FMT_TIGERTAG:  return "TigerTag";
+    case TAG_FMT_URL:       return "Spool URL";             // sdfp fork
+    case TAG_FMT_URL_OPENSPOOL: return "URL + OpenSpool";   // sdfp fork
     default:                return "OpenSpool";
   }
 }
@@ -435,7 +437,10 @@ static bool writeSpoolRecord(int spool_id, TagFormat fmt,
     AceFields f;
     buildAce(sp, &f);
     tagPendingArm(spool_id, (uint8_t)fmt);
-    ok = TAG_FMT_IS_NDEF(fmt) ? writeOpenSpool(&f, spool_id, fmt) : writeAce(&f);
+    if (TAG_FMT_HAS_URL(fmt))   // sdfp fork
+      ok = writeSpoolUrl(sp, &f, spool_id, fmt);
+    else
+      ok = TAG_FMT_IS_NDEF(fmt) ? writeOpenSpool(&f, spool_id, fmt) : writeAce(&f);
     if (ok) tagPendingDone(ntagPagesUid(), ntagPagesUidLen());
     tagPendingDisarm();
   }

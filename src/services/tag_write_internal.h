@@ -55,6 +55,11 @@ struct AceFields {
 // The single byte TLV length field is what caps the payload, not the tag: past
 // 255 total the TLV would need its three byte form, which nothing here writes.
 #define NDEF_JSON_MAX 250
+// sdfp fork: a URI record and the JSON record together, the longest message
+// written; past 254 bytes the TLV takes its three byte length form.
+#define NDEF_MSG_MAX  320
+// What follows "https://" in a spool URL record; the short code comes after it.
+#define SPOOL_URL_REST "spooldb.com/s/"
 
 // ---- tag_format_ace.cpp
 void buildAce(JsonObjectConst sp, AceFields *f);
@@ -67,7 +72,16 @@ bool writeNdefJson(const char *json);
 int  buildOpenSpoolJson(const AceFields *f, int spool_id, TagFormat fmt,
                         char *json, size_t json_len);
 bool writeOpenSpool(const AceFields *f, int spool_id, TagFormat fmt);
-bool readOpenSpool(char *out, size_t out_len);
+// sdfp fork: code, when given, receives the short code of a spool URL record.
+bool readOpenSpool(char *out, size_t out_len, char *code = nullptr, size_t code_len = 0);
+// sdfp fork: the spool URL formats. The TLV size of a message of msg_len bytes;
+// the message a URL format writes (the URI record, then for URL + OpenSpool the
+// JSON record), 0 when it could not be laid out; the spool's sdfp short code
+// (extra.sdfp_short_code, unquoted, "" if none); and the write itself.
+size_t ndefTlvSize(size_t msg_len);
+size_t buildUrlMessage(const char *code, const char *json, uint8_t *msg, size_t cap);
+void spoolShortCode(JsonObjectConst sp, char *out, size_t out_len);
+bool writeSpoolUrl(JsonObjectConst sp, const AceFields *f, int spool_id, TagFormat fmt);
 void describeOpenSpool(const char *json, char *out, size_t out_len, TagInfo *ti);
 
 // ---- tag_inspect.cpp

@@ -88,6 +88,7 @@ fw_ver	internal	-	-	the firmware version seen at the last boot
 gh_prerelease	both	ui/ota_github.cpp	web/pages/page_firmware.cpp:pre=
 hw_uid_write	both	registry	registry
 ip_bar_mode	device	ui/wifi_info.cpp	-	follows with section Connection
+label_svc	web	-	web/pages/page_printer.cpp:/api/printer/labelsvc	sdfp fork: the label service address, on the printer page
 lang	device	ui/language_screen.cpp	-	follows with section System
 lang_set	internal	-	-	whether a language has been chosen at first setup
 lbl_fields	both	ui/print_sheet.cpp:labelLayoutSave	web/pages/page_label.cpp:labelLayoutSave
@@ -132,6 +133,7 @@ rst_ok	internal	-	-	NFC reset bookkeeping
 rst_recov	internal	-	-	NFC reset bookkeeping
 scale_fitted	both	registry	web/pages/page_config.cpp:/api/scalefitted
 sd_log	internal	-	-	the log switch of an older firmware, read once to move it
+sdfp_fmt_v2	internal	-	-	sdfp fork: the tag format numbers were moved once (Spool URL 4/5 -> 6/7)
 set_name	web	-	web/pages/page_backend_sets.cpp:serverSetRename	a name is typed, the scale has a numeric pad
 setup_fresh	internal	-	-	a first setup runs, so its end takes the backend's colours
 setup_resume	internal	-	-	where an interrupted first setup picks up

@@ -613,6 +613,8 @@ static TagFormat fmtFromInt(int f) {
     case 3:  return TAG_FMT_FILAMAN;
     case 4:  return TAG_FMT_CREALITY;
     case 5:  return TAG_FMT_TIGERTAG;
+    case 6:  return TAG_FMT_URL;            // sdfp fork
+    case 7:  return TAG_FMT_URL_OPENSPOOL;  // sdfp fork
     default: return TAG_FMT_OPENSPOOL;
   }
 }

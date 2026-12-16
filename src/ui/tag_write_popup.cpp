@@ -43,6 +43,17 @@ static bool     confirm_pending = false;
 static bool     erase_ask_pending = false;
 static bool     erase_now_pending = false;   // erase already agreed to, no question
 static bool     mismatch_ask_pending = false;
+static bool     urlrec_ask_pending = false;  // sdfp fork, see tagUrlRecordTick()
+
+// sdfp fork: the tag and spool last asked about (or written) for adding the
+// OpenSpool record to a URL-only tag - once per pair, like the mismatch.
+static char s_urlrec_uid[26] = "";
+static int  s_urlrec_id = 0;
+static void urlRecordSettle(int spool_id) {
+  snprintf(s_urlrec_uid, sizeof(s_urlrec_uid), "%s", g_tag.uid_str);
+  s_urlrec_id = spool_id;
+  urlrec_ask_pending = false;
+}
 static int      s_spool_id      = 0;
 static AskMode  s_mode          = ASK_WRITE;
 // The format the open question writes: the setting, or Creality CFS for a
@@ -313,8 +324,10 @@ void startTagWriteNoAsk(int spool_id) {
   if (spool_id <= 0 || scr_tag_write) return;
   s_spool_id = spool_id;
   s_mode     = ASK_WRITE;
-  s_write_fmt = g_tagwrite_fmt;
+  // sdfp fork: a spool URL on the tag is kept (tagWriteFormatFor).
+  s_write_fmt = tagWriteFormatFor(g_tagwrite_fmt);
   s_cfs_variant = 0;
+  urlRecordSettle(spool_id);
   logSDf("TagWrite: writing spool %d without asking", spool_id);
   // A question about the same tag waiting to be shown is answered by this.
   mismatch_ask_pending = false;
@@ -330,7 +343,9 @@ void startTagWriteNoAsk(int spool_id) {
 }
 
 void showTagWriteAskPopup(int spool_id) {
-  showTagWriteAskPopupFmt(spool_id, g_tagwrite_fmt);
+  // sdfp fork: a spool URL on the tag is kept (tagWriteFormatFor).
+  if (!scr_tag_write && spool_id > 0) urlRecordSettle(spool_id);
+  showTagWriteAskPopupFmt(spool_id, tagWriteFormatFor(g_tagwrite_fmt));
 }
 
 // Says what a card that opens with the factory key already holds, from what
@@ -402,11 +417,51 @@ void askTagEraseFromView() {
     buildAsk(STR_TV_ERASE_TITLE, STR_TV_ERASE_HINT, STR_TW_BTN_ERASE, STR_TW_BTN_KEEP);
 }
 
+// sdfp fork: the question tagUrlRecordTick() decided on.
+static void showUrlRecordAskPopup() {
+  if (scr_tag_write || s_spool_id <= 0) return;
+  s_mode = ASK_WRITE;
+  s_write_fmt = tagWriteFormatFor(g_tagwrite_fmt);
+  s_cfs_variant = 0;
+  logSDf("SHOW: UrlRecordAskPopup spool=%d", s_spool_id);
+  buildAsk(STR_TW_URLREC_TITLE, STR_TW_URLREC_HINT, STR_TW_BTN_WRITE, STR_TW_BTN_SKIP);
+}
+
+// sdfp fork: a known spool's tag that carries only its spool URL (a phone wrote
+// it, or the "Spool URL" format) gets the OpenSpool record added - asked once
+// per tag and spool, or written straight away, as the tag write mode says. Off
+// with the mode off, and never where the record would not fit: the URL stays.
+void tagUrlRecordTick() {
+  if (g_tagwrite_mode == TAGWRITE_OFF) return;
+  if (s_watching || strcmp(tagWriteState(), "pending") == 0) return;
+  if (!wifi_ok || !tag_present || !sm_found || sm_id <= 0) return;
+  if (!tagIsWritableNtag()) return;
+  const TagInfo* ti = tagCachedInfo();
+  if (strcmp(ti->fmt, "Spool URL") != 0 || !ti->spool_code[0]) return;
+  if (tagWriteFormatFor(g_tagwrite_fmt) != TAG_FMT_URL_OPENSPOOL) return;
+  if (!tagFormatFitsBytes(TAG_FMT_URL_OPENSPOOL, tagCachedBytes())) return;
+  if (scr_tag_write || erase_ask_pending || mismatch_ask_pending || urlrec_ask_pending) return;
+  if (spoolFlowTagWriteWaiting()) return;  // a link's own question comes first
+  if (isConfirmPopupOpen() || isSpoolFlowIdInputOpen() ||
+      isSpoolFlowLinkEntryOpen() || isSecondTagPopupOpen())
+    return;
+  if (s_urlrec_id == sm_id && strcmp(s_urlrec_uid, g_tag.uid_str) == 0) return;
+  urlRecordSettle(sm_id);
+  logSDf("Tag: spool %d has a URL-only tag, %s the OpenSpool record", sm_id,
+         g_tagwrite_mode == TAGWRITE_ALWAYS ? "adding" : "asking about");
+  if (g_tagwrite_mode == TAGWRITE_ALWAYS) {
+    startTagWriteNoAsk(sm_id);
+  } else {
+    s_spool_id = sm_id;
+    urlrec_ask_pending = true;
+  }
+}
+
 // The decision was taken in tagMismatchTick(), which also built the two lines.
 static void showTagMismatchPopup() {
   if (scr_tag_write || !s_mismatch_detail[0]) return;
   s_mode = ASK_REWRITE;
-  s_write_fmt = g_tagwrite_fmt;
+  s_write_fmt = tagWriteFormatFor(g_tagwrite_fmt);   // sdfp fork
   s_cfs_variant = 0;
   logSDf("SHOW: TagMismatchPopup spool=%d", s_spool_id);
   buildAsk(STR_TW_MISM_TITLE, STR_TW_MISM_HINT, STR_TW_BTN_REWRITE, STR_TW_BTN_KEEP);
@@ -460,7 +515,7 @@ void tagMismatchTick() {
   s_mism_asked_id = sm_id;
 
   TagInfo want;
-  if (!tagDiffersFromSpool(sm_id, (TagFormat)g_tagwrite_fmt, &want)) return;
+  if (!tagDiffersFromSpool(sm_id, tagWriteFormatFor(g_tagwrite_fmt), &want)) return;
 
   const TagInfo *have = tagCachedInfo();
   char have_col[10] = "", want_col[10] = "";
@@ -646,6 +701,11 @@ void handleTagWritePopupDeferredActions() {
   }
 
   unfinishedAskTick();
+
+  if (urlrec_ask_pending) {  // sdfp fork
+    urlrec_ask_pending = false;
+    if (!s_watching) showUrlRecordAskPopup();
+  }
 
   if (!close_pending) return;
   close_pending = false;

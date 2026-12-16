@@ -11,6 +11,7 @@
 #include "app_config.h"
 #include "bambu/bambu_catalog_sync.h"
 #include "services/dried_migrate.h"
+#include "services/spool_url.h"
 #include "services/drying_sync.h"
 #include "services/backend_http.h"
 #include "app/app_boot.h"
@@ -728,6 +729,7 @@ void appLoop() {
   // And once the spool is known, whether the tag still says the same thing it
   // does. Costs a request only while the switch for it is on.
   tagMismatchTick();
+  tagUrlRecordTick();  // sdfp fork
   // While the credential screen is open the user types into the browser, so
   // the two rows have to follow along without a keypress on the device.
   refreshWebCredentialRows();
@@ -1421,6 +1423,10 @@ void appLoop() {
       backendCanHoldSecondTag();
       tagLookupForget();
       querySpoolmanById(linked_id);
+      // sdfp fork: a tag that linked itself by its spool URL gets the tag write
+      // a link from the list gets - before the second tag question, which
+      // waits for it.
+      if (spoolUrlTakeAutoLink(linked_id)) spoolFlowTagWriteAfterLink(linked_id);
       spoolFlowAskSecondTag(linked_id);
     }
   }

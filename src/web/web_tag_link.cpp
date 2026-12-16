@@ -177,7 +177,8 @@ static bool moveFormat(const String& field, int* fmt) {
   if (!field.length()) return false;
   *fmt = field.toInt();
   return *fmt == -1 || *fmt == TAG_FMT_ACE || *fmt == TAG_FMT_OPENSPOOL ||
-         *fmt == TAG_FMT_FILAMAN || *fmt == TAG_FMT_TIGERTAG;
+         *fmt == TAG_FMT_FILAMAN || *fmt == TAG_FMT_TIGERTAG ||
+         TAG_FMT_HAS_URL(*fmt);   // sdfp fork
 }
 
 static void sendOk(WebServer& srv, bool ok) {

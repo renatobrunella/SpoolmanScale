@@ -64,6 +64,14 @@ bool tagCachedHasRecord() {
          strcmp(cached_info.fmt, "unknown") != 0;
 }
 
+// sdfp fork: see tag_write.h.
+TagFormat tagWriteFormatFor(uint8_t configured) {
+  const bool url = cached_kindcode == TAG_KIND_NTAG && cached_info.spool_code[0];
+  if (url && (configured == TAG_FMT_OPENSPOOL || configured == TAG_FMT_FILAMAN))
+    return TAG_FMT_URL_OPENSPOOL;
+  return (TagFormat)configured;
+}
+
 void tagw::tagCacheMarkDirty() { cache_dirty = true; }
 
 // snprintf returns the length it *would* have written, so adding that up walks
@@ -113,6 +121,10 @@ void tagInfoJson(const TagInfo *ti, char *out, size_t out_len) {
   if (ti->material[0]) {
     jesc(ti->material, e, sizeof(e));
     n = appendf(out, out_len, n, ",\"material\":\"%s\"", e);
+  }
+  if (ti->spool_code[0]) {  // sdfp fork
+    jesc(ti->spool_code, e, sizeof(e));
+    n = appendf(out, out_len, n, ",\"spool_code\":\"%s\"", e);
   }
   if (ti->spool_id > 0) n = appendf(out, out_len, n, ",\"spool_id\":%d", ti->spool_id);
   if (ti->proto[0]) {
@@ -242,15 +254,33 @@ static bool tagDescribe(char *out, size_t out_len, TagInfo *ti) {
 
   char json[224];
   json[0] = 0;
-  if (readOpenSpool(json, sizeof(json))) {
+  char code[24] = "";
+  if (readOpenSpool(json, sizeof(json), code, sizeof(code))) {
     snprintf(cached_raw, sizeof(cached_raw), "%s", json);
     describeOpenSpool(json, out, out_len, ti);
+    if (ti) snprintf(ti->spool_code, sizeof(ti->spool_code), "%s", code);
+    return true;
+  }
+  if (code[0]) {
+    // sdfp fork: a tag that carries only the spool's URL.
+    snprintf(out, out_len, "Spool URL: %s", code);
+    if (ti) {
+      snprintf(ti->fmt, sizeof(ti->fmt), "Spool URL");
+      snprintf(ti->spool_code, sizeof(ti->spool_code), "%s", code);
+    }
+    snprintf(cached_raw, sizeof(cached_raw),
+             "{\"format\":\"Spool URL\",\"uid\":\"%s\",\"url\":\"https://" SPOOL_URL_REST
+             "%s\"}", g_tag.uid_str, code);
     return true;
   }
   if (json[0]) {
     snprintf(cached_raw, sizeof(cached_raw), "%s", json);
   }
-  if (p4[0] == 0x03 && !json[0]) return false;
+  // sdfp fork: an empty NDEF message (03 00 FE) is how NTAGs leave the factory
+  // and how phone apps format one. It is a blank tag, not a failed read: it goes
+  // on to the blank check below. Treated as unreadable, it never got a
+  // description, and "always" asked before writing a brand new tag.
+  if (p4[0] == 0x03 && p4[1] != 0x00 && !json[0]) return false;
 
   // A page that will not read is not an empty page. Reporting blank here let
   // a badly seated tag look erased, and the result was cached as trusted.
@@ -388,6 +418,39 @@ bool tagPreview(int spool_id, TagFormat fmt, char *out, size_t out_len,
   if (fmt == TAG_FMT_CREALITY) return previewCreality(sp, spool_id, info, out, out_len);
   AceFields f;
   buildAce(sp, &f);
+  if (TAG_FMT_HAS_URL(fmt)) {
+    // sdfp fork: measured on the message that would really be written.
+    char code[24];
+    spoolShortCode(sp, code, sizeof(code));
+    char json[224] = "";
+    if (fmt == TAG_FMT_URL_OPENSPOOL)
+      buildOpenSpoolJson(&f, spool_id, TAG_FMT_OPENSPOOL, json, sizeof(json));
+    uint8_t msg[NDEF_MSG_MAX];
+    const size_t n = code[0] ? buildUrlMessage(code, json, msg, sizeof(msg)) : 0;
+    if (!n) {
+      snprintf(out, out_len, "Spool URL: spool %d has no sdfp short code", spool_id);
+      return false;
+    }
+    if (need) *need = (uint16_t)ndefTlvSize(n);
+    if (info) {
+      if (fmt == TAG_FMT_URL_OPENSPOOL) {
+        // Reads back as an OpenSpool tag that also carries the URL.
+        aceToInfo(&f, info);
+        snprintf(info->fmt, sizeof(info->fmt), "OpenSpool");
+        info->sku[0] = 0;
+        info->bed_lo = info->bed_hi = 0;
+        info->dia_x100 = info->length_m = info->weight_g = 0;
+        info->spool_id = spool_id;
+        snprintf(info->proto, sizeof(info->proto), "openspool");
+        snprintf(info->version, sizeof(info->version), "1.0");
+      } else {
+        snprintf(info->fmt, sizeof(info->fmt), "Spool URL");
+      }
+      snprintf(info->spool_code, sizeof(info->spool_code), "%s", code);
+    }
+    snprintf(out, out_len, "%s: https://" SPOOL_URL_REST "%s", tagFormatLabel(fmt), code);
+    return true;
+  }
   if (info) {
     aceToInfo(&f, info);
     if (TAG_FMT_IS_NDEF(fmt)) {

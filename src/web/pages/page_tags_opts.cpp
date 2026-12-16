@@ -41,7 +41,9 @@ static void selectOption(String& h, int value, const char* text, bool selected =
 
 void tagFormatOptions(String& h, uint8_t selected) {
   // The device's order (tag_settings_screen.cpp), FilaMan last.
-  for (uint8_t f : { TAG_FMT_OPENSPOOL, TAG_FMT_TIGERTAG, TAG_FMT_ACE, TAG_FMT_FILAMAN })
+  // sdfp fork: the spool URL formats after OpenSpool.
+  for (uint8_t f : { TAG_FMT_OPENSPOOL, TAG_FMT_URL_OPENSPOOL, TAG_FMT_URL, TAG_FMT_TIGERTAG,
+                     TAG_FMT_ACE, TAG_FMT_FILAMAN })
     selectOption(h, f, tagFormatLabel(f), f == selected);
 }
 
@@ -171,7 +173,7 @@ static void applyTagOpts(const String& body) {
   // Only the formats the device can write after a link. Erase answers an
   // unlink and is not offered here, and an unknown number must not reach NVS.
   const int f = field(body, 1, &v) ? v.toInt() : -1;
-  if (f == TAG_FMT_ACE || f == TAG_FMT_OPENSPOOL || f == TAG_FMT_FILAMAN || f == TAG_FMT_TIGERTAG)
+  if (f >= 0 && f != TAG_FMT_ERASE && TAG_FMT_WRITABLE(f))   // sdfp fork: + URL formats
     g_tagwrite_fmt = (uint8_t)f;
   if (field(body, 2, &v)) {
     g_tagmismatch_ask = v.toInt() == 1;

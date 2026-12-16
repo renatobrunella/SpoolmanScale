@@ -45,6 +45,7 @@ bool spoolHasAnyTag(JsonObjectConst spool);
 
 #include "app/backend_switch.h"
 #include "services/dried_migrate.h"
+#include "services/spool_url.h"
 #include "services/drying_sync.h"
 #include "services/backend.h"
 #include "services/backend_api.h"
@@ -162,7 +163,9 @@ void lookupFollowUp(LookupOrigin origin, const char* uid) {
       break;
   }
   // The card for it, opened by the loop once nothing else is in the way.
-  if (!sm_found && s_verdict_certain && origin != LOOKUP_FROM_OTHER)
+  // sdfp fork: not for a tag about to link itself by its spool URL.
+  if (!sm_found && s_verdict_certain && origin != LOOKUP_FROM_OTHER &&
+      !spoolUrlLinkExpected(uid))
     unknownSpoolOffer(origin == LOOKUP_FROM_BAMBU, uid);
 }
 
@@ -931,7 +934,8 @@ void lookupResolveArchive(const LookupCtx& c, JsonDocument* doc2p,
   // Truly not found
   Serial.println("Backend: spool not found");
   logSD("Backend: spool not found");
-  soundPlay(SND_TAG_UNKNOWN);
+  // sdfp fork: a tag with a spool URL is about to link itself, not unknown.
+  if (!spoolUrlOnTag()) soundPlay(SND_TAG_UNKNOWN);
   // Only a scan that ran to its end is an answer to hold the index against.
   if (scanned_inventory && archive_whole) {
     uidShadowReport(0, TAG_RANK_NONE, false);
