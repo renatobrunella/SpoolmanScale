@@ -18,8 +18,10 @@
 !test/**
 !LICENSE
 
-!firmware-patched
-!patches
+!firmware-patched/
+!firmware-patched/**
+!patches/
+!patches/**
 
 # Python caches the tools leave behind.
 **/__pycache__/
